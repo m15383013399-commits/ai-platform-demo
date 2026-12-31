@@ -1,0 +1,131 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: ai-platform
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 15MB
+  datasource:
+    url: jdbc:mysql://localhost:3306/ai_platform?useUnicode=true&characterEncoding=utf8&connectionTimeZone=Asia/Shanghai&forceConnectionTimeZoneToSession=true&allowPublicKeyRetrieval=true&useSSL=false
+    username: root
+    password: ${MYSQL_PASSWORD:123456}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: ${REDIS_PASSWORD:123456}
+      timeout: 2s
+  jackson:
+    default-property-inclusion: non_null
+
+mybatis:
+  configuration:
+    map-underscore-to-camel-case: true
+
+app:
+  neo4j:
+    uri: bolt://localhost:7687
+    username: neo4j
+    password: ${NEO4J_PASSWORD:neo4j123456}
+  graph:
+    cache-ttl-seconds: 300
+  # 本体数据源映射（A 方案）：密码 AES-GCM 加密密钥 + 同步查询上限
+  ont-sync:
+    secret: ${ONT_SYNC_SECRET:ai-platform-ont-sync-local-secret-2026}
+    max-rows: 50000
+    query-timeout-seconds: 30
+  # 合同演示域数据源（数据源编码 contract-db）：留空则按 spring.datasource.url 同主机端口、库名 contract_db 推导；
+  # 账号密码沿用 spring.datasource；业务库不存在时首次启动自动执行内置 demo/contract-db.sql 建表灌数并同步
+  contract-demo:
+    jdbc-url: ${CONTRACT_DB_URL:}
+  jwt:
+    secret: ${JWT_SECRET:ai-platform-local-dev-secret-key-change-me-2026}
+    expire-hours: 12
+    # 刷新令牌有效期（天）；access token 过期后前端用 refresh token 静默换新
+    refresh-expire-days: 7
+  # 登录防爆破：同一用户名连续失败达到阈值后锁定一段时间（Redis 计数，成功登录清零）
+  auth:
+    login-max-failures: 5
+    login-lock-minutes: 15
+  # HTTP 工具出网防护：默认禁止解析到内网/回环/链路本地地址；配了 allowed-hosts 则只允许白名单主机（白名单主机视为显式信任，可访问内网）
+  tool:
+    http:
+      block-private: true
+      allowed-hosts: ${TOOL_HTTP_ALLOWED_HOSTS:}
+  # BM25 检索词表扩展：额外停用词 / 同义词（格式见 Bm25Lexicon；内置词表在代码中）
+  knowledge:
+    bm25:
+      extra-stopwords: ${BM25_EXTRA_STOPWORDS:}
+      extra-synonyms: ${BM25_EXTRA_SYNONYMS:}
+  # 外部模型：对话模型运行期在页面「系统管理 → 模型配置」维护（ai_model 表）；
+  # 这里的值只在 ai_model 表为空时用于首次种子数据，embedding 预留（DeepSeek 无 embedding，需另选服务）
+  ai:
+    api-key: ${AI_API_KEY:}
+    base-url: ${AI_BASE_URL:https://api.deepseek.com}
+    chat-model: ${AI_CHAT_MODEL:deepseek-flash}
+    embedding-model: ${AI_EMBEDDING_MODEL:}
+  # 向量召回：OpenAI 兼容 /embeddings 接口（默认本地 Docker 向量服务 embedding-service，bge-small-zh-v1.5 512 维）。
+  # 服务不可用时检索自动回退 BM25，不影响问答；切换模型后启动会自动补齐/可在知识库页点「重建向量」。
+  embedding:
+    enabled: ${EMBEDDING_ENABLED:true}
+    base-url: ${EMBEDDING_BASE_URL:http://localhost:8090}
+    model: ${EMBEDDING_MODEL:bge-small-zh-v1.5}
+    api-key: ${EMBEDDING_API_KEY:}
+    timeout-seconds: 30
+    batch-size: 16
+    min-score: 0.0
+  # 混合检索默认参数（检索测试页「调试面板」可对单次请求覆盖，不改全局配置）
+  search:
+    bm25-weight: ${SEARCH_BM25_WEIGHT:0.55}
+    vector-weight: ${SEARCH_VECTOR_WEIGHT:0.45}
+    candidate-limit: ${SEARCH_CANDIDATE_LIMIT:40}
+  # 重排（Rerank）：调用向量服务（embedding-service，默认同 above base-url）的 /v1/rerank（bge-reranker-base）；
+  # base-url 留空复用 embedding.base-url；服务不可用/超时自动回退融合排序；candidates 为送入精排的融合候选数。
+  rerank:
+    enabled: ${RERANK_ENABLED:true}
+    base-url: ${RERANK_BASE_URL:}
+    model: ${RERANK_MODEL:bge-reranker-base}
+    timeout-seconds: ${RERANK_TIMEOUT_SECONDS:12}
+    candidates: ${RERANK_CANDIDATES:12}
+  # 查询改写：检索前调对话模型（默认模型）把口语化问题改写成 1~2 条检索词，与原问题多路召回合并且去重；
+  # 模型未配置 / 超时 / 输出不可用时自动降级为原问题检索（rewriteNote 说明原因）。
+  query-rewrite:
+    enabled: ${QUERY_REWRITE_ENABLED:true}
+    timeout-seconds: ${QUERY_REWRITE_TIMEOUT_SECONDS:10}
+    max-queries: ${QUERY_REWRITE_MAX_QUERIES:2}
+    max-chars: ${QUERY_REWRITE_MAX_CHARS:80}
+  # 长对话会话摘要：超阈值后压缩较早消息为摘要，只向模型提供「摘要 + 最近 N 轮」
+  conversation-summary:
+    enabled: ${CONVERSATION_SUMMARY_ENABLED:true}
+    trigger-messages: ${CONVERSATION_SUMMARY_TRIGGER_MESSAGES:12}
+    keep-rounds: ${CONVERSATION_SUMMARY_KEEP_ROUNDS:3}
+    timeout-seconds: ${CONVERSATION_SUMMARY_TIMEOUT_SECONDS:10}
+    max-chars: ${CONVERSATION_SUMMARY_MAX_CHARS:800}
+  # 源文件存储：MinIO（S3 兼容），上传原始文件存 bucket，知识库页可下载；不可用时降级为只存解析文本与切片
+  storage:
+    enabled: ${STORAGE_ENABLED:true}
+    endpoint: ${MINIO_ENDPOINT:http://localhost:9000}
+    console-url: ${MINIO_CONSOLE_URL:http://localhost:9001}
+    access-key: ${MINIO_ACCESS_KEY:aiplatform}
+    secret-key: ${MINIO_SECRET_KEY:AiPlatform@2026}
+    bucket: ${MINIO_BUCKET:ai-platform}
+    region: ${MINIO_REGION:us-east-1}
+    timeout-seconds: 15
+    max-file-bytes: 10485760
+  # LLM-as-judge：评测运行后用默认对话模型对每条回答打分（0~10 → 归一化 0~1），与规则指标并存；
+  # 模型未配置 / 超时 / 输出不可用时跳过该条评审，不影响关键词覆盖、召回、引用等原有指标。
+  eval-judge:
+    enabled: ${EVAL_JUDGE_ENABLED:true}
+    timeout-seconds: ${EVAL_JUDGE_TIMEOUT_SECONDS:20}
+    max-score: ${EVAL_JUDGE_MAX_SCORE:10}
+  # SSE 流式输出线程池
+  stream:
+    pool-size: ${STREAM_POOL_SIZE:8}
+
+logging:
+  level:
+    com.aiplatform: info

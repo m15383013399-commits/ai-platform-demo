@@ -1,0 +1,28 @@
+# IDE
+.idea/
+*.iml
+
+# WorkBuddy workspace (local memory / temp files)
+.workbuddy/
+
+# Java / Maven
+target/
+*.class
+*.log
+
+# Node / Vite
+node_modules/
+dist/
+.vite/
+
+# local env / secrets
+.env
+.env.*
+
+# 含口令的部署信息表 / Office 锁文件，不进仓库
+自研AI平台线上部署信息*.xlsx
+~$*.xlsx
+
+# OS
+.DS_Store
+Thumbs.db

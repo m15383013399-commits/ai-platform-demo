@@ -1,0 +1,1 @@
+import{aM as t}from"./index-EK3loi4X.js";const c=e=>t.post("/feedback",e),d=(e,a)=>t.get("/feedback/detail",{params:{bizType:e,refId:a},_silent:!0}),r=e=>t.get("/feedback/stats",{params:e?{bizType:e}:{},_silent:!0}),b=e=>t.get("/feedback/list",{params:e||{},_silent:!0});export{d as a,r as g,b as l,c as s};
